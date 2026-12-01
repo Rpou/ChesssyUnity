@@ -5,6 +5,11 @@ public class RandomAI : AI
 
     public override void MakeMove(Game game)
     {
+        MakeRandomMove(game);
+    }
+
+    internal static void MakeRandomMove(Game game)
+    {
         List<Move> moves = game.GetPossibleMoves();
 
         if (moves == null || moves.Count == 0)

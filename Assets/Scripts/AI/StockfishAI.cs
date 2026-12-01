@@ -9,8 +9,10 @@ public class StockfishAI : AI
 {
     private const int MinimumElo = 1320;
     private const int MaximumElo = 3190;
+    private const string DefaultLinuxEnginePath = "/home/rasmus/Desktop/Code/HomeProjects/chessBots/MinMax3Basic/engines/stockfish/stockfish";
 
-    [SerializeField] private string enginePath = "/home/rasmus/Desktop/Code/HomeProjects/chessBots/MinMax3Basic/engines/stockfish/stockfish";
+    [SerializeField] private string enginePath = "";
+    [SerializeField] private string linuxEnginePath = "";
     [SerializeField] private string engineArguments = "";
     [SerializeField, Min(1)] private int threads = 1;
     [SerializeField, Min(1)] private int hashMb = 16;
@@ -25,6 +27,7 @@ public class StockfishAI : AI
     private StreamWriter _engineInput;
     private StreamReader _engineOutput;
     private bool _warnedAboutUnderpromotion;
+    private bool _usingFallback;
 
     public override void MakeMove(Game game)
     {
@@ -33,46 +36,56 @@ public class StockfishAI : AI
             return;
         }
 
+        if (_usingFallback)
+        {
+            RandomAI.MakeRandomMove(game);
+            return;
+        }
+
+        var position = FenSerializer.Serialize(game);
+        string bestMove;
         try
         {
             EnsureEngineStarted();
-
-            SendCommand($"position fen {FenSerializer.Serialize(game)}");
+            SendCommand($"position fen {position}");
             SendCommand(BuildGoCommand());
-
-            var bestMove = ReadBestMove();
-            if (string.IsNullOrWhiteSpace(bestMove) || bestMove == "(none)" || bestMove == "0000")
-            {
-                return;
-            }
-
-            if (!TryParseUciMove(bestMove, out var fromX, out var fromY, out var toX, out var toY, out var promotion))
-            {
-                Debug.LogError($"Unable to parse Stockfish move '{bestMove}'.");
-                return;
-            }
-
-            if (promotion != '\0' && promotion != 'q' && !_warnedAboutUnderpromotion)
-            {
-                Debug.LogWarning("Stockfish requested an underpromotion. This project currently auto-promotes to queens.");
-                _warnedAboutUnderpromotion = true;
-            }
-
-            var pieceObject = game.GetPosition(fromX, fromY);
-            if (pieceObject == null)
-            {
-                Debug.LogError($"Stockfish tried to move from an empty square: {bestMove}.");
-                return;
-            }
-
-            var move = new Move(fromX, fromY, toX, toY);
-            game.MakeNextMove(pieceObject, toX, toY, game.IsAttackMove(move));
+            bestMove = ReadBestMove();
         }
         catch (Exception ex)
         {
-            Debug.LogError($"StockfishAI failed: {ex.Message}");
             ShutdownEngine();
+            _usingFallback = true;
+            Debug.LogWarning($"Stockfish unavailable. Using RandomAI for this game. {ex.Message}");
+            RandomAI.MakeRandomMove(game);
+            return;
         }
+
+        if (string.IsNullOrWhiteSpace(bestMove) || bestMove == "(none)" || bestMove == "0000")
+        {
+            return;
+        }
+
+        if (!TryParseUciMove(bestMove, out var fromX, out var fromY, out var toX, out var toY, out var promotion))
+        {
+            Debug.LogError($"Unable to parse Stockfish move '{bestMove}'.");
+            return;
+        }
+
+        if (promotion != '\0' && promotion != 'q' && !_warnedAboutUnderpromotion)
+        {
+            Debug.LogWarning("Stockfish requested an underpromotion. This project currently auto-promotes to queens.");
+            _warnedAboutUnderpromotion = true;
+        }
+
+        var pieceObject = game.GetPosition(fromX, fromY);
+        if (pieceObject == null)
+        {
+            Debug.LogError($"Stockfish tried to move from an empty square: {bestMove}.");
+            return;
+        }
+
+        var move = new Move(fromX, fromY, toX, toY);
+        game.MakeNextMove(pieceObject, toX, toY, game.IsAttackMove(move));
     }
 
     private void OnDisable()
@@ -94,7 +107,7 @@ public class StockfishAI : AI
 
         var startInfo = new ProcessStartInfo
         {
-            FileName = string.IsNullOrWhiteSpace(enginePath) ? "stockfish" : enginePath,
+            FileName = GetEngineExecutable(),
             Arguments = engineArguments,
             UseShellExecute = false,
             RedirectStandardInput = true,
@@ -120,6 +133,30 @@ public class StockfishAI : AI
         ApplyStrengthOptions();
         SendCommand("isready");
         ReadUntil("readyok");
+    }
+
+    private string GetEngineExecutable()
+    {
+        string executable = string.IsNullOrWhiteSpace(enginePath) ? "stockfish" : enginePath;
+        if (Application.platform != RuntimePlatform.LinuxPlayer && Application.platform != RuntimePlatform.LinuxEditor)
+        {
+            return executable;
+        }
+
+        if (!string.IsNullOrWhiteSpace(linuxEnginePath))
+        {
+            return linuxEnginePath;
+        }
+
+        // An older scene can still carry a Windows path while open in the Linux editor.
+        bool isWindowsPath = (executable.Length > 1 && executable[1] == ':') ||
+            executable.StartsWith(@"\\", StringComparison.Ordinal);
+        if (isWindowsPath || executable == "stockfish")
+        {
+            return File.Exists(DefaultLinuxEnginePath) ? DefaultLinuxEnginePath : "stockfish";
+        }
+
+        return executable;
     }
 
     private void ShutdownEngine()

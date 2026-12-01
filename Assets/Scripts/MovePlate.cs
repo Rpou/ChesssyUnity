@@ -4,8 +4,9 @@ using System.Collections.Generic;
 using System.Resources;
 using GameLogic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
-public class MovePlate : MonoBehaviour
+public class MovePlate : MonoBehaviour, IPointerClickHandler
 {
 
     public GameObject controller;
@@ -27,11 +28,19 @@ public class MovePlate : MonoBehaviour
     }
 
     // worst case: 202 + 48 + 16 = 266
-    public void OnMouseUp()
+    public void OnPointerClick(PointerEventData eventData)
     {
+        if (!isActiveAndEnabled || eventData.button != PointerEventData.InputButton.Left)
+        {
+            return;
+        }
+
         controller = GameObject.FindGameObjectWithTag("GameController");
-        Game game = controller.GetComponent<Game>(); 
-        game.MakeNextMove(reference, matrixX, matrixY, attack);
+        Game game = controller.GetComponent<Game>();
+        if (!game.IsGameOver() && !game.IsCurrentPlayerAI())
+        {
+            game.MakeNextMove(reference, matrixX, matrixY, attack);
+        }
     }
 
 

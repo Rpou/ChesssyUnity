@@ -27,7 +27,7 @@ public class Game : MonoBehaviour
     private int halfmoveClock;
     private int fullmoveNumber = 1;
 
-    public bool whiteIsAI = true;
+    public bool whiteIsAI = false;
     public bool blackIsAI = true;
     [SerializeField] private bool fastSimulationMode = true;
     [SerializeField, Min(0f)] private float initialAIMoveDelaySeconds = 1f;
@@ -35,12 +35,13 @@ public class Game : MonoBehaviour
     [SerializeField, Min(1)] private int maxAIMovesPerFrame = 1;
 
     public AI blackAI;
+    [SerializeField] private AI webBlackAI;
     public AI whiteAI;
+    [SerializeField] private Button restartButton;
     private bool aiIsMakingMove = false;
     private bool initialAIMoveDelayApplied = false;
     private GameLogScript gameLogScript;
     private TextMeshProUGUI winnerText;
-    private TextMeshProUGUI restartText;
 
     void Start()
     {
@@ -85,11 +86,10 @@ public class Game : MonoBehaviour
         TryMakeAIMove();
     }
 
-    void Update()
+    private void RestartGame()
     {
-        if (IsGameOver() && Input.GetMouseButtonDown(0))
+        if (gameOver)
         {
-            gameOver = false;
             SceneManager.LoadScene("Game");
         }
     }
@@ -189,7 +189,7 @@ public class Game : MonoBehaviour
                 break;
             }
 
-            AI currentAIController = CurrentPlayerIsWhite ? whiteAI : blackAI;
+            AI currentAIController = GetCurrentAIController();
             if (currentAIController == null)
             {
                 Debug.LogError($"No AI assigned for {CurrentPlayerIsWhite}.");
@@ -226,6 +226,21 @@ public class Game : MonoBehaviour
         }
     }
 
+    private AI GetCurrentAIController()
+    {
+        if (CurrentPlayerIsWhite)
+        {
+            return whiteAI;
+        }
+
+        if (Application.platform == RuntimePlatform.WebGLPlayer && webBlackAI != null)
+        {
+            return webBlackAI;
+        }
+
+        return blackAI;
+    }
+
     private bool ShouldContinueAIMoveLoop()
     {
         return aiMoveDelaySeconds <= 0f && IsFastSimulationActive();
@@ -245,10 +260,9 @@ public class Game : MonoBehaviour
             winnerText = winnerObject.GetComponent<TextMeshProUGUI>();
         }
 
-        GameObject restartObject = GameObject.FindGameObjectWithTag("RestartTag");
-        if (restartObject != null)
+        if (restartButton != null)
         {
-            restartText = restartObject.GetComponent<TextMeshProUGUI>();
+            restartButton.onClick.AddListener(RestartGame);
         }
     }
 
@@ -328,9 +342,9 @@ public class Game : MonoBehaviour
             winnerText.text = playerWinner == null ? "it is a draw!" : playerWinner + " is the winner";
         }
 
-        if (restartText != null)
+        if (restartButton != null)
         {
-            restartText.enabled = true;
+            restartButton.gameObject.SetActive(true);
         }
     }
 
@@ -481,11 +495,11 @@ public class Game : MonoBehaviour
             Destroy(reference);
         }
 
-        NextTurn();
         if (!isFastSimulation)
         {
             DestroyMovePlates(); // 16
         }
+        NextTurn();
     }
 
     /// <summary>
@@ -607,6 +621,7 @@ public class Game : MonoBehaviour
         GameObject[] movePlates = GameObject.FindGameObjectsWithTag("MovePlate");
         for (int i = 0; i < movePlates.Length; i++)
         {
+            movePlates[i].SetActive(false);
             Destroy(movePlates[i]);
         }
     }

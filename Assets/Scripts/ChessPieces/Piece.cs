@@ -1,8 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
-public abstract class Piece : MonoBehaviour
+public abstract class Piece : MonoBehaviour, IPointerClickHandler
 {
     protected Game game;
     protected SpriteManager spriteManager;
@@ -54,10 +55,10 @@ public abstract class Piece : MonoBehaviour
         InitializeInternal(gameFromScene, null);
     }
     
-    private void OnMouseUp()
+    public void OnPointerClick(PointerEventData eventData)
     {
-        // If it's this piece's turn and the game is not over
-        if (!game.IsGameOver() && game.GetCurrentPlayer() == _player)
+        if (eventData.button == PointerEventData.InputButton.Left &&
+            !game.IsGameOver() && !game.IsCurrentPlayerAI() && game.GetCurrentPlayer() == _player)
         {
             game.DestroyMovePlates();  // Remove any existing move plates
             AllLegalMovesSpawnMovePlate(); // Generate new move plates
